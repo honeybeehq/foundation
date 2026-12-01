@@ -957,6 +957,29 @@ async function toolProject(args: Record<string, unknown>): Promise<ToolResult> {
 
 // ——— tool registry ———
 
+const NULLABLE_HEAD_SCHEMA = {
+  anyOf: [{ type: 'string' }, { type: 'null' }],
+  description: 'Expected chain head; null asserts the document has no chain head yet',
+}
+
+const SCALAR_SCHEMAS = [{ type: 'string' }, { type: 'number' }, { type: 'boolean' }]
+
+const FDN_PROP_SCHEMA = {
+  type: 'object',
+  description: 'One component prop declaration (FdnProp)',
+  properties: {
+    name: { type: 'string', description: 'Prop name as it appears on the source component' },
+    type: { type: 'string', enum: ['string', 'number', 'boolean', 'enum', 'token', 'list', 'record'], description: 'Foundation param type for the prop' },
+    values: { type: 'array', items: { type: 'string' }, description: 'Allowed values; used when type is "enum"' },
+    required: { type: 'boolean', description: 'Whether the prop must be supplied' },
+    default: {
+      description: 'Default value; its shape follows type (string, number, boolean, list array or record object)',
+      anyOf: [...SCALAR_SCHEMAS, { type: 'array', items: { anyOf: [...SCALAR_SCHEMAS, { type: 'object' }] } }, { type: 'object' }],
+    },
+  },
+  required: ['name', 'type'],
+}
+
 export const TOOLS: ToolDefinition[] = [
   {
     name: 'foundation_images',
@@ -967,7 +990,7 @@ export const TOOLS: ToolDefinition[] = [
   ...['import-image', 'localize-images'].map<ToolDefinition>(operation => ({
     name: `foundation_${operation.replaceAll('-', '_')}`,
     description: operation === 'import-image' ? 'Store an image from URL, local path or data URI and attach it to an existing img node or background fill. Use this by default for agent image additions.' : 'Explicitly store remote images in the document or selected nodes, retaining source URL metadata. One undo step.',
-    inputSchema: { type: 'object', properties: { path: { type: 'string' }, nodeId: { type: 'string' }, source: { type: 'string' }, property: { type: 'string', enum: ['src', 'background-image'] }, nodeIds: { type: 'array', items: { type: 'string' } }, author: { type: 'string' }, label: { type: 'string' }, id: { type: 'string' }, expectedHead: { type: ['string', 'null'] }, expectedDocId: { type: 'string' }, durable: { type: 'boolean' } }, required: operation === 'import-image' ? ['path', 'nodeId', 'source'] : ['path'] },
+    inputSchema: { type: 'object', properties: { path: { type: 'string' }, nodeId: { type: 'string' }, source: { type: 'string' }, property: { type: 'string', enum: ['src', 'background-image'] }, nodeIds: { type: 'array', items: { type: 'string' } }, author: { type: 'string' }, label: { type: 'string' }, id: { type: 'string' }, expectedHead: NULLABLE_HEAD_SCHEMA, expectedDocId: { type: 'string' }, durable: { type: 'boolean' } }, required: operation === 'import-image' ? ['path', 'nodeId', 'source'] : ['path'] },
     handler: async (args: Record<string, unknown>) => {
       const op = operation === 'import-image' ? { op: operation, id: requireString(args, 'nodeId'), source: requireString(args, 'source'), property: optionalString(args, 'property') ?? 'src' } : { op: operation, nodeIds: args.nodeIds }
       const result = await editDocument(requireString(args, 'path'), [op], optionalString(args, 'label') ?? 'Store images', optionalString(args, 'author') ?? defaultAuthor(), optionalString(args, 'id'), { durable: args.durable === true, expectedDocId: optionalString(args, 'expectedDocId'), expectedHead: args.expectedHead === null ? null : optionalString(args, 'expectedHead') })
@@ -977,7 +1000,7 @@ export const TOOLS: ToolDefinition[] = [
   {
     name: 'foundation_edit',
     description: 'Apply one atomic semantic session-operation batch to a document, including artboard/page CRUD and upgrade. Uses the same file lock, validation and authored chain transaction as the editor.',
-    inputSchema: { type: 'object', properties: { path: { type: 'string' }, ops: { type: 'array', items: { type: 'object' } }, id: { type: 'string' }, durable: { type: 'boolean' }, expectedHead: { type: ['string', 'null'] }, expectedDocId: { type: 'string' }, label: { type: 'string' }, author: { type: 'string' } }, required: ['path', 'ops'] },
+    inputSchema: { type: 'object', properties: { path: { type: 'string' }, ops: { type: 'array', items: { type: 'object' } }, id: { type: 'string' }, durable: { type: 'boolean' }, expectedHead: NULLABLE_HEAD_SCHEMA, expectedDocId: { type: 'string' }, label: { type: 'string' }, author: { type: 'string' } }, required: ['path', 'ops'] },
     handler: async args => {
       if (!Array.isArray(args.ops)) return fail('ops must be an array')
       const result = await editDocument(requireString(args, 'path'), args.ops, optionalString(args, 'label') ?? 'Edit', optionalString(args, 'author') ?? defaultAuthor(), optionalString(args, 'id'), { durable: args.durable === true, expectedDocId: optionalString(args, 'expectedDocId'), expectedHead: args.expectedHead === null ? null : optionalString(args, 'expectedHead') })
@@ -1200,7 +1223,7 @@ export const TOOLS: ToolDefinition[] = [
         source: { type: 'string', description: 'Path to the .tsx/.jsx component file to harvest' },
         into: { type: 'string', description: 'Path to the target .fdn.html document (must already exist)' },
         name: { type: 'string', description: 'Component name override; default is the detected export name (or the file name)' },
-        props: { type: 'array', description: 'FdnProp overrides — always win over auto-detected props; required for props the auto-detector cannot classify' },
+        props: { type: 'array', items: FDN_PROP_SCHEMA, description: 'FdnProp overrides — always win over auto-detected props; required for props the auto-detector cannot classify' },
         sealed: { type: 'boolean', description: 'Force sealed (opaque capsule) mode even if native projection would succeed' },
       },
       required: ['source', 'into'],

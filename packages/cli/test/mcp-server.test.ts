@@ -91,6 +91,26 @@ describe('foundation mcp (real stdio child process)', () => {
     expect(inspectTool?.inputSchema.required).toContain('path')
   }, 15000)
 
+  it('advertises tool schemas Gemini accepts: every array has items, every type is single, no $ref or oneOf', async () => {
+    const { tools } = await client.listTools()
+    const problems: string[] = []
+    const visit = (schema: unknown, at: string): void => {
+      if (!schema || typeof schema !== 'object') return
+      const node = schema as Record<string, unknown>
+      if (Array.isArray(node.type)) problems.push(`${at}: type must be a single string`)
+      if (node.type === 'array' && (!node.items || typeof node.items !== 'object')) problems.push(`${at}: array without items`)
+      if ('$ref' in node || 'oneOf' in node) problems.push(`${at}: uses $ref or oneOf`)
+      for (const [key, child] of Object.entries((node.properties ?? {}) as Record<string, unknown>)) visit(child, `${at}.properties.${key}`)
+      visit(node.items, `${at}.items`)
+      for (const [index, child] of ((node.anyOf ?? []) as unknown[]).entries()) visit(child, `${at}.anyOf[${index}]`)
+    }
+    for (const tool of tools) visit(tool.inputSchema, tool.name)
+    expect(problems).toEqual([])
+    const props = tools.find((t) => t.name === 'foundation_import')?.inputSchema.properties?.props as Record<string, any>
+    expect(props.items).toMatchObject({ type: 'object', required: ['name', 'type'] })
+    expect(Object.keys(props.items.properties).sort()).toEqual(['default', 'name', 'required', 'type', 'values'])
+  }, 15000)
+
   it('foundation_inspect returns a structured summary for boards/system-help-center.fdn.html', async () => {
     const result = await client.callTool({ name: 'foundation_inspect', arguments: { path: BOARD } })
     expect(result.isError).not.toBe(true)
