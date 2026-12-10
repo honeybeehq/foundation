@@ -17,7 +17,7 @@ export async function editDocument(path: string, ops: unknown[], label: string, 
   try {
     const welcome = await next({ t: 'hello', protocol: '0.2', client: 'foundation-edit', artboardFrames: true, author })
     if (welcome.t !== 'welcome') return failed(welcome)
-    const result = await next({ t: 'commit', id, base: welcome.rev, ops, label, ...guards })
+    const result = await next({ t: 'commit', id, base: welcome.rev, ops, label, ...guards, respectLocks: true })
     return result.t === 'result' ? result : failed(result)
   } finally { session.close() }
 }

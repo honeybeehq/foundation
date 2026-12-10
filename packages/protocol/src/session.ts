@@ -89,7 +89,7 @@ export type SessionOp = ImageOp | PatchOp | PlacementOp | TokenModeOp | Componen
 export type ClientMessage =
   | { t: 'hello'; protocol: string; client: string; author: string; earlyResult?: boolean; artboardFrames?: boolean; mode?: 'read'; chainFormats?: Array<1 | 2> }
   | { t: 'view'; boards: BoardRef[]; components: boolean; bakeDiffs?: boolean }
-  | { t: 'commit'; id: string; base: number; ops: SessionOp[]; label: string; expectedHead?: string | null; expectedDocId?: string; durable?: boolean }
+  | { t: 'commit'; id: string; base: number; ops: SessionOp[]; label: string; expectedHead?: string | null; expectedDocId?: string; durable?: boolean; respectLocks?: boolean }
   | { t: 'preview-instance-swap'; id: string; op: Extract<ComponentOp, { op: 'swap-instance' | 'set-instance-variant' }> }
   | { t: 'anchor'; id: string; name: string; durable?: boolean }
   | { t: 'undo'; id: string; durable?: boolean }
@@ -338,7 +338,7 @@ const CLIENT_MESSAGES: Record<ClientMessage['t'], Check> = {
   hello: shape({ protocol: isString, client: isString, author: isString, earlyResult: optional(isBoolean), artboardFrames: optional(isBoolean), mode: optional(oneOf(['read'])), chainFormats: optional(arrayOf(oneOf([1, 2]))) }),
   view: shape({ boards: arrayOf(isBoardRef), components: isBoolean, bakeDiffs: optional(isBoolean) }),
   'preview-instance-swap': shape({ id: isString, op: (value) => isRecord(value) && ['swap-instance', 'set-instance-variant'].includes(String(value.op)) && isComponentOp(value) }),
-  commit: shape({ id: isString, durable: optional(isBoolean), base: isCount, expectedHead: optional(nullable(isString)), expectedDocId: optional(isString), ops: arrayOf((value) => isPatchOp(value) || isPlacementOp(value) || isTokenModeOp(value) || isComponentOp(value) || isArtboardOp(value) || isImageOp(value)), label: isString }),
+  commit: shape({ id: isString, durable: optional(isBoolean), respectLocks: optional(isBoolean), base: isCount, expectedHead: optional(nullable(isString)), expectedDocId: optional(isString), ops: arrayOf((value) => isPatchOp(value) || isPlacementOp(value) || isTokenModeOp(value) || isComponentOp(value) || isArtboardOp(value) || isImageOp(value)), label: isString }),
   anchor: shape({ id: isString, durable: optional(isBoolean), name: isString }),
   undo: shape({ id: isString, durable: optional(isBoolean) }),
   redo: shape({ id: isString, durable: optional(isBoolean) }),

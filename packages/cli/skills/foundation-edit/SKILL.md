@@ -30,6 +30,8 @@ For revision-pinned packets, add CLI `--expected-doc-id UUID --expected-head HAS
 
 CLI/MCP also include `path`; `--id`/`id` supplies the correlation id, otherwise one is generated. `rev` is session-local; `head.hash` identifies the saved change across writers. A no-op returns the existing head and empty nodeIds. Failure: `ok:false`, `code`, `message`, current `rev`/`head`, and empty `nodeIds`; the batch is refused atomically. CLI exits 1; MCP sets `isError`. Never wait for another confirmation after success. Session `doc` and subscribed bakes follow independently. A busy document can refuse with a reason; retry the batch only after inspecting that reason.
 
+Locked layers: a node with `data-fdn-locked`, and everything inside it, is locked by the designer. CLI and MCP edits refuse any batch that restyles, retexts, changes attributes of, moves, deletes or wraps a locked node or its descendants, inserts or moves a node into one, deletes a node holding one, or removes the lock itself: `ok:false`, `code:"invalid-op"`, a message like `refused: "Box A" is locked in the design; ask the designer to unlock it in Layers`, and nothing is saved. Reads are unaffected. There is no override: leave locked layers alone and ask the designer to unlock them in Layers, then retry.
+
 `id` correlates a request; it is not a deduplication key. After `write-failed`, read the current head before retrying and use `expectedHead` to guard the retry. A storage failure can leave recovery work pending.
 
 Normal writes keep Foundation's existing atomic save behavior. Opt into filesystem flush before the receipt with CLI `--durable`, or MCP/session `durable:true`. Use that option only when the task needs stronger disk durability; it adds flush latency.
