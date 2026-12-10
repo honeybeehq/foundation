@@ -4,6 +4,7 @@ import { hasImageOperations, prepareImageOperations } from './images.js'
 import { listDocumentImages } from 'foundation-engine'
 import type { ImageImportResult } from 'foundation-protocol'
 import { syncTrace } from '../sync-trace.js'
+import { presenceDir, readPresence } from '../presence.js'
 import { selectedChainFormat } from '../chain-format.js'
 import { runtimeVersion } from '../runtime-version.js'
 import { loadChain } from '../chain-cache.js'
@@ -116,6 +117,11 @@ class DesignSession implements Session {
   private stateBakes = new Map<string, { rev: number; html: string }>()
   private watcher: FSWatcher | null = null
   private poller: NodeJS.Timeout | null = null
+  private presence = false
+  private presenceWatcher: FSWatcher | null = null
+  private presencePoller: NodeJS.Timeout | null = null
+  private pendingPresence: NodeJS.Timeout | null = null
+  private presenceSignature = ''
   private seenSignature = ''
   private pendingSync: NodeJS.Timeout | null = null
   private locked = false
@@ -168,6 +174,7 @@ class DesignSession implements Session {
 
   sync(): void {
     if (this.phase !== 'open') return
+    this.sendPresence()
     if (this.readMode) {
       this.syncCurrent()
       this.seenSignature = this.fileSignature()
@@ -245,6 +252,12 @@ class DesignSession implements Session {
     this.watcher = null
     if (this.poller) clearInterval(this.poller)
     this.poller = null
+    this.presenceWatcher?.close()
+    this.presenceWatcher = null
+    if (this.presencePoller) clearInterval(this.presencePoller)
+    this.presencePoller = null
+    if (this.pendingPresence) clearTimeout(this.pendingPresence)
+    this.pendingPresence = null
     this.finish(code)
   }
 
@@ -330,6 +343,7 @@ class DesignSession implements Session {
     this.author = message.author || this.options.author || defaultAuthor()
     this.artboardFrames = message.artboardFrames === true
     this.clientChainFormats = message.chainFormats
+    this.presence = message.presence === true
     const created = this.open()
     if (created === null) return
     if (!this.readMode && !this.chain && !this.invalidExternalTokens && this.docId) {
@@ -350,7 +364,7 @@ class DesignSession implements Session {
       t: 'welcome',
       runtime: runtimeVersion(),
       protocol: SESSION_PROTOCOL,
-      features: ['images'],
+      features: ['images', 'presence'],
       path: this.displayPath,
       docId: this.docId,
       chain: this.chain !== null,
@@ -361,6 +375,7 @@ class DesignSession implements Session {
     if (this.invalidExternalTokens) this.fault('unreadable', this.invalidExternalTokens, null)
     if (this.options.watch !== false) this.startWatching()
     this.sendBakes()
+    if (this.presence) this.watchPresence()
   }
 
   private open(): boolean | null {
@@ -976,6 +991,32 @@ class DesignSession implements Session {
     this.poller = setInterval(() => {
       if (this.fileSignature() !== this.seenSignature) this.scheduleSync()
     }, this.options.pollMs ?? 1000)
+  }
+
+  private watchPresence(): void {
+    this.sendPresence()
+    if (this.options.watch === false) return
+    try {
+      const dir = presenceDir(this.path)
+      mkdirSync(dir, { recursive: true, mode: 0o700 })
+      this.presenceWatcher = watch(dir, () => {
+        if (this.pendingPresence) clearTimeout(this.pendingPresence)
+        this.pendingPresence = setTimeout(() => this.sendPresence(), this.options.settleMs ?? 60)
+      })
+      this.presenceWatcher.on('error', (err) => this.log(`presence watch error: ${err.message}`))
+    } catch (err) {
+      this.log(`presence watch unavailable: ${err instanceof Error ? err.message : String(err)}`)
+    }
+    this.presencePoller = setInterval(() => this.sendPresence(), this.options.pollMs ?? 1000)
+  }
+
+  private sendPresence(): void {
+    if (this.phase !== 'open' || !this.presence) return
+    const beats = readPresence(this.path)
+    const signature = JSON.stringify(beats)
+    if (signature === this.presenceSignature) return
+    this.presenceSignature = signature
+    this.emit({ t: 'presence', beats })
   }
 
   private scheduleSync(): void {

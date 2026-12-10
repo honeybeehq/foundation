@@ -1,6 +1,7 @@
 import { loadChain } from '../chain-cache.js'
 import { parseForWrite } from '../parse-write.js'
 import { editDocument } from '../edit.js'
+import { nodeFacts, nodeIdList, writePresence, type NodeFacts } from '../presence.js'
 /**
  * foundation MCP tools — the fixed tool list `foundation mcp` exposes over
  * stdio (packages/cli/src/mcp/server.ts wires these into the wire protocol).
@@ -298,7 +299,16 @@ async function toolInspect(args: Record<string, unknown>): Promise<ToolResult> {
     nodes: nodeCount,
     valid: result.valid,
     issues: reportPayload(result.issues),
+    ...inspectedNodes(path, doc, args),
   })
+}
+
+function inspectedNodes(path: string, doc: FdnDocument, args: Record<string, unknown>): { nodes?: NodeFacts[]; missing?: string[] } {
+  const ids = nodeIdList(args.node)
+  if (ids.length === 0) return {}
+  const facts = nodeFacts(doc, ids)
+  if (typeof args.author === 'string' && args.author && facts.nodes.length > 0) writePresence(path, { author: args.author, nodeIds: facts.nodes.map((node) => node.id), verb: 'inspect' })
+  return facts
 }
 
 async function toolRead(args: Record<string, unknown>): Promise<ToolResult> {
@@ -986,8 +996,16 @@ export const TOOLS: ToolDefinition[] = [
   },
   {
     name: 'foundation_inspect',
-    description: `Summarize a .fdn.html document: title, param/state/component/node counts, and validation status. ${SUBSET_NOTE} Use this first when exploring an unfamiliar document.`,
-    inputSchema: { type: 'object', properties: { path: { type: 'string', description: 'Path to a .fdn.html file' } }, required: ['path'] },
+    description: `Summarize a .fdn.html document: title, param/state/component/node counts, and validation status. ${SUBSET_NOTE} Use this first when exploring an unfamiliar document. Pass \`node\` for facts about specific nodes, and \`author\` to show live viewers that you are looking at them.`,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', description: 'Path to a .fdn.html file' },
+        node: { anyOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' } }], description: 'data-fdn-id (or comma-separated ids, or an array) to describe' },
+        author: { type: 'string', description: 'Your author id (e.g. agent:ID); with node, leaves an ephemeral "inspecting" presence beat for live sessions, never written to the document' },
+      },
+      required: ['path'],
+    },
     handler: toolInspect,
   },
   {

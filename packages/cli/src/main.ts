@@ -68,7 +68,7 @@ commands:
   sync open|close|serve|status|materialize                    register live designs, sync through Comb, inspect local/upload state
   new <name> [--no-chain]                    write a minimal .fdn.html skeleton (chain-inits it too)
   copy <src> <dest> [--title T] [--json]      create an independent document with a fresh identity and chain
-  inspect <file>                             summarize a document
+  inspect <file> [--node IDS --author A]     summarize a document or nodes
   validate <file>                            print validation issues
   ingest <file> [--commit [-m msg] [--author A]]   normalize in place; tracked files always commit with author
   import <source.tsx> --into <file.fdn.html> [--name N] [--props <json>] [--sealed] [--author A]

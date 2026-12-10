@@ -87,7 +87,7 @@ export type ImageOp =
 export type SessionOp = ImageOp | PatchOp | PlacementOp | TokenModeOp | ComponentOp | ArtboardOp
 
 export type ClientMessage =
-  | { t: 'hello'; protocol: string; client: string; author: string; earlyResult?: boolean; artboardFrames?: boolean; mode?: 'read'; chainFormats?: Array<1 | 2> }
+  | { t: 'hello'; protocol: string; client: string; author: string; earlyResult?: boolean; artboardFrames?: boolean; mode?: 'read'; chainFormats?: Array<1 | 2>; presence?: boolean }
   | { t: 'view'; boards: BoardRef[]; components: boolean; bakeDiffs?: boolean }
   | { t: 'commit'; id: string; base: number; ops: SessionOp[]; label: string; expectedHead?: string | null; expectedDocId?: string; durable?: boolean; respectLocks?: boolean }
   | { t: 'preview-instance-swap'; id: string; op: Extract<ComponentOp, { op: 'swap-instance' | 'set-instance-variant' }> }
@@ -107,6 +107,9 @@ export interface MutationReceipt {
   nodeIds: string[]
 }
 
+export type PresenceVerb = 'inspect'
+export interface PresenceBeat { author: string; nodeIds: string[]; verb: PresenceVerb; at: string }
+
 export type ServiceMessage =
   | ({ t: 'welcome'; runtime?: { sourceSha: string; dirty: boolean | null; packageVersion: string; sessionProtocols: string[]; documentFormats: string[]; chainFormats?: number[]; defaultChainFormat?: number; artboardWriteSafe: boolean }; protocol: string; path: string; docId: string | null; chain: boolean; created: boolean; features?: string[]; mode?: 'read' } & DocumentView)
   | ({ t: 'doc'; cause: Cause } & DocumentView)
@@ -120,6 +123,7 @@ export type ServiceMessage =
   | { t: 'activity'; id: string; entries: ChainLogEntry[]; frontier: string; nextCursor: string | null; hasMore: boolean }
   | { t: 'images'; id: string; images: DocumentImage[] }
   | { t: 'fault'; code: FaultCode; message: string }
+  | { t: 'presence'; beats: PresenceBeat[] }
 
 export type LegacyDocumentView = Omit<DocumentView, 'pages' | 'boards' | 'unavailableBoards'>
 export type LegacyServiceMessage =
@@ -335,7 +339,7 @@ const isImageOp: Check = value => isRecord(value) && (value.op === 'import-image
   : value.op === 'localize-images' && shape({ nodeIds: optional(arrayOf(isString)) })(value))
 
 const CLIENT_MESSAGES: Record<ClientMessage['t'], Check> = {
-  hello: shape({ protocol: isString, client: isString, author: isString, earlyResult: optional(isBoolean), artboardFrames: optional(isBoolean), mode: optional(oneOf(['read'])), chainFormats: optional(arrayOf(oneOf([1, 2]))) }),
+  hello: shape({ protocol: isString, client: isString, author: isString, earlyResult: optional(isBoolean), artboardFrames: optional(isBoolean), mode: optional(oneOf(['read'])), chainFormats: optional(arrayOf(oneOf([1, 2]))), presence: optional(isBoolean) }),
   view: shape({ boards: arrayOf(isBoardRef), components: isBoolean, bakeDiffs: optional(isBoolean) }),
   'preview-instance-swap': shape({ id: isString, op: (value) => isRecord(value) && ['swap-instance', 'set-instance-variant'].includes(String(value.op)) && isComponentOp(value) }),
   commit: shape({ id: isString, durable: optional(isBoolean), respectLocks: optional(isBoolean), base: isCount, expectedHead: optional(nullable(isString)), expectedDocId: optional(isString), ops: arrayOf((value) => isPatchOp(value) || isPlacementOp(value) || isTokenModeOp(value) || isComponentOp(value) || isArtboardOp(value) || isImageOp(value)), label: isString }),
@@ -387,6 +391,7 @@ const SERVICE_MESSAGES: Record<ServiceMessage['t'], Check> = {
   activity: shape({ id: isString, entries: arrayOf(isActivityEntry), frontier: isString, nextCursor: nullable(isString), hasMore: isBoolean }),
   images: shape({ id: isString, images: arrayOf(shape({ nodeId: isString, property: isString, src: isString, sourceUrl: nullable(isString), stored: isBoolean, mime: nullable(isString), bytes: nullable(isCount), hash: nullable(isString) })) }),
   fault: shape({ code: oneOf(FAULT_CODES), message: isString }),
+  presence: shape({ beats: arrayOf(shape({ author: isString, nodeIds: arrayOf(isString), verb: oneOf(['inspect']), at: isString })) }),
 }
 
 function parseObject(line: string): Record<string, unknown> | null {
