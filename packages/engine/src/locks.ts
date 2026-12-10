@@ -38,7 +38,7 @@ function refusal(index: Map<NodeId, NodeLocation>, targetId: NodeId, holder: Fdn
   const subject = !target || target.id === holder.id
     ? `"${displayName(holder)}" is locked in the design`
     : `"${displayName(target)}" is inside "${displayName(holder)}", which is locked in the design`
-  return { nodeId: targetId, lockedId: holder.id, message: `refused: ${subject}; unlock it in Layers or pass --force` }
+  return { nodeId: targetId, lockedId: holder.id, message: `refused: ${subject}; ask the designer to unlock it in Layers` }
 }
 
 export function lockRefusal(doc: FdnDocument, ops: readonly PatchOp[]): LockRefusal | null {

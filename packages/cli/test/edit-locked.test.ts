@@ -25,8 +25,8 @@ beforeEach(() => {
 
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
-const lockedMessage = '"Box A" is locked in the design; unlock it in Layers or pass --force'
-const insideMessage = '"Child" is inside "Box A", which is locked in the design; unlock it in Layers or pass --force'
+const lockedMessage = '"Box A" is locked in the design; ask the designer to unlock it in Layers'
+const insideMessage = '"Child" is inside "Box A", which is locked in the design; ask the designer to unlock it in Layers'
 
 it.each([
   ['set-style on the locked node', [{ op: 'set-style', id: 'box-a', prop: 'color', value: 'red' }], lockedMessage],
@@ -59,14 +59,16 @@ it('allows edits outside locked layers, wraps included', async () => {
   expect(result.ok).toBe(true)
 })
 
-it('applies locked edits with force, and the lock can be removed', async () => {
-  const styled = await editDocument(file, [{ op: 'set-style', id: 'child', prop: 'color', value: 'red' }], 'Edit', 'agent:test', undefined, { force: true })
+it('has no agent override, and edits land once the lock is removed outside the agent path', async () => {
+  const forced = await editDocument(file, [{ op: 'set-style', id: 'child', prop: 'color', value: 'red' }], 'Edit', 'agent:test', undefined, { force: true } as never)
+  expect(forced.ok).toBe(false)
+  const doc = parseDocument(readFileSync(file, 'utf8')).doc
+  delete doc.body[0]!.attrs['data-fdn-locked']
+  writeFileSync(file, projectDocument(doc))
+  writeFileSync(`${file}.chain`, createChain(doc, { author: 'designer', message: 'Unlock Box A' }).save())
+  const styled = await editDocument(file, [{ op: 'set-style', id: 'child', prop: 'color', value: 'red' }], 'Edit', 'agent:test')
   expect(styled.ok).toBe(true)
-  const unlocked = await editDocument(file, [{ op: 'set-attr', id: 'box-a', key: 'data-fdn-locked', value: null }], 'Unlock', 'agent:test', undefined, { force: true })
-  expect(unlocked.ok).toBe(true)
   const removed = await editDocument(file, [{ op: 'remove-node', id: 'child' }], 'Delete', 'agent:test')
   expect(removed.ok).toBe(true)
-  const box = parseDocument(readFileSync(file, 'utf8')).doc.body.find((each) => each.id === 'box-a')
-  expect(box?.attrs['data-fdn-locked']).toBeUndefined()
-  expect(box?.children).toEqual([])
+  expect(parseDocument(readFileSync(file, 'utf8')).doc.body.find((each) => each.id === 'box-a')?.children).toEqual([])
 })
