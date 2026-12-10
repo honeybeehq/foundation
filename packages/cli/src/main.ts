@@ -75,6 +75,7 @@ commands:
                                               harvest a React component and merge it into <file>
                                               (chain-committed when a chain exists)
   edit <file> --ops JSON | --ops-file FILE|-   one atomic semantic edit batch
+                                              (refuses locked layers unless --force)
   help edit                                 print the agent editing quick reference
   skill path                                print its installed absolute path
   bake <file> [--artboard ID] [--state S] [--viewport V] [-o out]           bake a state to HTML

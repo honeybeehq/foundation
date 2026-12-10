@@ -1,5 +1,5 @@
 import { historyOrigins } from '../history-origin.js'
-import { mintNodeId } from 'foundation-engine'
+import { lockRefusal, mintNodeId } from 'foundation-engine'
 import { hasImageOperations, prepareImageOperations } from './images.js'
 import { listDocumentImages } from 'foundation-engine'
 import type { ImageImportResult } from 'foundation-protocol'
@@ -696,6 +696,8 @@ class DesignSession implements Session {
     }
     const patch = singlePatch ?? applyPatch(this.doc, ops)
     if (!patch.ok) return this.reject(message.id, patch.error)
+    const locked = message.respectLocks ? lockRefusal(this.doc, patch.applied) : null
+    if (locked) return this.reject(message.id, { code: 'invalid-op', message: locked.message })
     if (patch.doc.specVersion === ARTBOARD_FRAME_VERSION && !this.artboardFrames) return this.reject(message.id, { code: 'invalid-op', message: 'Artboard frame editing requires an updated client with artboardFrames enabled' })
     if (this.protocol === LEGACY_SESSION_PROTOCOL && explicitArtboards(patch.doc)) return this.reject(message.id, { code: 'invalid-op', message: legacyArtboardOpReason })
     if (canonicalText(patch.doc) === this.docText) {

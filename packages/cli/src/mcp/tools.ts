@@ -967,20 +967,20 @@ export const TOOLS: ToolDefinition[] = [
   ...['import-image', 'localize-images'].map<ToolDefinition>(operation => ({
     name: `foundation_${operation.replaceAll('-', '_')}`,
     description: operation === 'import-image' ? 'Store an image from URL, local path or data URI and attach it to an existing img node or background fill. Use this by default for agent image additions.' : 'Explicitly store remote images in the document or selected nodes, retaining source URL metadata. One undo step.',
-    inputSchema: { type: 'object', properties: { path: { type: 'string' }, nodeId: { type: 'string' }, source: { type: 'string' }, property: { type: 'string', enum: ['src', 'background-image'] }, nodeIds: { type: 'array', items: { type: 'string' } }, author: { type: 'string' }, label: { type: 'string' }, id: { type: 'string' }, expectedHead: { type: ['string', 'null'] }, expectedDocId: { type: 'string' }, durable: { type: 'boolean' } }, required: operation === 'import-image' ? ['path', 'nodeId', 'source'] : ['path'] },
+    inputSchema: { type: 'object', properties: { path: { type: 'string' }, nodeId: { type: 'string' }, source: { type: 'string' }, property: { type: 'string', enum: ['src', 'background-image'] }, nodeIds: { type: 'array', items: { type: 'string' } }, author: { type: 'string' }, label: { type: 'string' }, id: { type: 'string' }, expectedHead: { type: ['string', 'null'] }, expectedDocId: { type: 'string' }, durable: { type: 'boolean' }, force: { type: 'boolean' } }, required: operation === 'import-image' ? ['path', 'nodeId', 'source'] : ['path'] },
     handler: async (args: Record<string, unknown>) => {
       const op = operation === 'import-image' ? { op: operation, id: requireString(args, 'nodeId'), source: requireString(args, 'source'), property: optionalString(args, 'property') ?? 'src' } : { op: operation, nodeIds: args.nodeIds }
-      const result = await editDocument(requireString(args, 'path'), [op], optionalString(args, 'label') ?? 'Store images', optionalString(args, 'author') ?? defaultAuthor(), optionalString(args, 'id'), { durable: args.durable === true, expectedDocId: optionalString(args, 'expectedDocId'), expectedHead: args.expectedHead === null ? null : optionalString(args, 'expectedHead') })
+      const result = await editDocument(requireString(args, 'path'), [op], optionalString(args, 'label') ?? 'Store images', optionalString(args, 'author') ?? defaultAuthor(), optionalString(args, 'id'), { durable: args.durable === true, force: args.force === true, expectedDocId: optionalString(args, 'expectedDocId'), expectedHead: args.expectedHead === null ? null : optionalString(args, 'expectedHead') })
       return { ...ok({ path: args.path, ...result }), ...(!result.ok || result.images?.some(image => image.status === 'failed') ? { isError: true } : {}) }
     },
   })),
   {
     name: 'foundation_edit',
     description: 'Apply one atomic semantic session-operation batch to a document, including artboard/page CRUD and upgrade. Uses the same file lock, validation and authored chain transaction as the editor.',
-    inputSchema: { type: 'object', properties: { path: { type: 'string' }, ops: { type: 'array', items: { type: 'object' } }, id: { type: 'string' }, durable: { type: 'boolean' }, expectedHead: { type: ['string', 'null'] }, expectedDocId: { type: 'string' }, label: { type: 'string' }, author: { type: 'string' } }, required: ['path', 'ops'] },
+    inputSchema: { type: 'object', properties: { path: { type: 'string' }, ops: { type: 'array', items: { type: 'object' } }, id: { type: 'string' }, durable: { type: 'boolean' }, expectedHead: { type: ['string', 'null'] }, expectedDocId: { type: 'string' }, label: { type: 'string' }, author: { type: 'string' }, force: { type: 'boolean' } }, required: ['path', 'ops'] },
     handler: async args => {
       if (!Array.isArray(args.ops)) return fail('ops must be an array')
-      const result = await editDocument(requireString(args, 'path'), args.ops, optionalString(args, 'label') ?? 'Edit', optionalString(args, 'author') ?? defaultAuthor(), optionalString(args, 'id'), { durable: args.durable === true, expectedDocId: optionalString(args, 'expectedDocId'), expectedHead: args.expectedHead === null ? null : optionalString(args, 'expectedHead') })
+      const result = await editDocument(requireString(args, 'path'), args.ops, optionalString(args, 'label') ?? 'Edit', optionalString(args, 'author') ?? defaultAuthor(), optionalString(args, 'id'), { durable: args.durable === true, force: args.force === true, expectedDocId: optionalString(args, 'expectedDocId'), expectedHead: args.expectedHead === null ? null : optionalString(args, 'expectedHead') })
       return { ...ok({ path: args.path, ...result }), ...(!result.ok || result.images?.some(image => image.status === 'failed') ? { isError: true } : {}) }
     },
   },
